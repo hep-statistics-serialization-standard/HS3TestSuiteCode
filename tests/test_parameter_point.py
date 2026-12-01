@@ -75,6 +75,7 @@ def write_suite(root: Path, checks: list[dict]) -> None:
     (fixture / "hs3.json").write_text(json.dumps(HS3))
     metadata = {
         "schema_version": 1,
+        "reference_backend":"FakeBackend",
         "test_id": "synthetic",
         "title": "synthetic",
         "source": "none",
