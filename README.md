@@ -78,9 +78,12 @@ contract is in `docs/reference-backend-contract.md`.
   upconversion (`upconvert_hs3.py`). Both take `--root` and `--backend`.
 - `tests/`: pytest coverage for the plugin seam, the scan specs, schema
   validation, hashes, feature extraction, runner and CLI behavior, xfail
-  handling, and both tools — every one of them against a synthetic suite built
-  in a temporary directory and a fake in-process backend, so the whole suite
-  runs with no fixtures checkout, no plugin, and no ROOT.
+  handling, and the scripts in `tools/` — every one of them against a synthetic
+  suite built in a temporary directory and a fake in-process backend, so the
+  whole suite runs with no fixtures checkout, no plugin, and no ROOT. The
+  scripts in `tools/` are not discovered automatically: each is loaded by name
+  through a fixture in `tests/conftest.py` and tested in `tests/test_tools.py`,
+  so a new script needs its own fixture and tests.
 
 Checks that need real fixtures belong to the repository that holds them: a
 fixtures repository verifies itself with `validate_suite` and `verify_hashes`
