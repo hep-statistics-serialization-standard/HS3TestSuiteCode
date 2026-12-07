@@ -85,11 +85,50 @@ backend through, so one plugin serves both: generating a fixture's frozen values
 checking any backend against them. `--backend module:Class` and `$HS3SUITE_BACKEND`
 override the default for local experiments.
 
-The class implements `load_workspace`, `structure`, `run_structure_check`,
-`run_twice_delta_nll_scan`, `run_pdf_scan` and `run_function_scan`, and carries a `name`
-attribute. `name` is the key under which `manifest.json` records this backend's
-`backend_expectations` (`xfail`/`reason`) — it is the backend's identity in the suite,
-so it must stay stable across image rebuilds, and it is what the runner reports.
+The class is instantiated without arguments and carries a `name` attribute. `name` is
+the key under which `manifest.json` records this backend's `backend_expectations`
+(`xfail`/`reason`) — it is the backend's identity in the suite, so it must stay stable
+across image rebuilds, and it is what the runner reports.
+
+### Required methods
+
+```python
+def load_workspace(self, hs3_path: Path) -> Any
+def structure(self, workspace) -> dict[str, list[str]]
+def run_twice_delta_nll_scan(self, workspace, check: dict, hs3_path: Path) -> list[float]
+def run_pdf_scan(self, workspace, check: dict, hs3_path: Path) -> list[float]
+def run_function_scan(self, workspace, check: dict, hs3_path: Path) -> list[float]
+```
+
+In all of them, raising is how a backend reports failure: the exception's message
+becomes the message of the failed check. A name the backend cannot find is a reason to
+raise, never to skip.
+
+`load_workspace` imports the HS3 file and returns whatever object the backend wants
+handed back as `workspace`; the runner never looks inside it. One workspace serves all
+checks of a fixture that share a parameter point, so a method must not assume it is the
+first to touch it.
+
+`structure` reports what the import produced, as the names of the pdfs, functions and
+datasets under the keys `pdfs`, `functions` and `data`. The runner compares: a
+`structure_import` check passes when every name in its `target` is in the matching
+list. Names the check does not list are ignored, so helper objects are no problem.
+
+The three scan methods receive one check of `expected.json` as `check` and return one
+number per entry of `check["scan_points"]`, in order; the runner compares them with
+`check["expected"]` under `check["tolerance"]`. Applying the points is the backend's
+job, not the runner's. For every scan point: set each parameter of
+`check["reference_point"]` to its value, then set the parameters named in
+`check["scan_parameters"]` to the point's coordinates, then evaluate. Re-applying the
+reference point each time is what keeps one point from leaking into the next. What is
+evaluated depends on the kind and on `check["target"]`:
+
+- `run_twice_delta_nll_scan` — target `{"pdf", "data"}`, or `{"likelihood"}` naming an
+  entry of the file's `likelihoods` section, whose distribution/data pairs are summed.
+  The value is `2 * (NLL(point) - NLL(reference_point))`.
+- `run_pdf_scan` — target `{"pdf", "observables"}`. The value is the density normalised
+  over those observables.
+- `run_function_scan` — target `{"function"}`. The value is the function's plain value.
 
 A scan entry in `metadata.json` may name a `parameter_point` of the HS3 file. The generated check then
 carries the same key, and its `reference_point` is `default_values` overlaid with that point.
