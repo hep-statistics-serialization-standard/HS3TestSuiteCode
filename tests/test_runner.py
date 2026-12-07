@@ -5,7 +5,14 @@ from __future__ import annotations
 import pytest
 
 from hs3suite.cli import build_parser, main
-from hs3suite.runner import CheckResult, _run_fixture, compare_vectors, run_suite, summarize
+from hs3suite.runner import (
+    CheckResult,
+    _run_fixture,
+    check_structure,
+    compare_vectors,
+    run_suite,
+    summarize,
+)
 
 from conftest import scan_check
 
@@ -56,7 +63,7 @@ def test_every_check_kind_reaches_its_backend_method(suite_factory, fake_backend
 
     assert summarize(results) == {"passed": 5, "failed": 0, "skipped": 0, "xfail": 0}
     assert [call[0] for call in fake_backend.calls] == [
-        "run_structure_check",
+        "structure",
         "run_twice_delta_nll_scan",
         "run_pdf_scan",
         "run_function_scan",
@@ -137,12 +144,29 @@ def test_a_numeric_disagreement_fails_only_the_check_that_disagrees(
 
 def test_a_backend_error_is_reported_against_its_own_check(suite_factory, fake_backend) -> None:
     suite = suite_factory()
-    fake_backend.fail_on["run_structure_check"] = RuntimeError("no such pdf 'gauss'")
+    fake_backend.fail_on["structure"] = RuntimeError("workspace is corrupt")
     results = run_suite(suite.root, backend=fake_backend)
 
     failure = next(result for result in results if result.status == "failed")
     assert failure.check_id == "structure_import"
-    assert failure.message == "no such pdf 'gauss'"
+    assert failure.message == "workspace is corrupt"
+
+
+def test_the_runner_not_the_backend_decides_the_structure_check(
+    suite_factory, fake_backend
+) -> None:
+    """The backend only reports what it imported; a name it lacks fails the check."""
+    suite = suite_factory()
+    fake_backend.imported = {"pdfs": ["gauss", "helper"], "functions": [], "data": ["gaussData"]}
+    results = run_suite(suite.root, backend=fake_backend)
+
+    failure = next(result for result in results if result.status == "failed")
+    assert failure.check_id == "structure_import"
+    assert failure.message == "missing functions: ['double_mu']"
+
+
+def test_check_structure_allows_objects_the_check_does_not_list() -> None:
+    check_structure({"pdfs": ["a", "b"], "functions": [], "data": []}, {"pdfs": ["a"]})
 
 
 def test_selection_runs_only_the_named_fixtures(suite_factory, fake_backend) -> None:

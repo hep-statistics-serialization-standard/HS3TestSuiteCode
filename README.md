@@ -58,8 +58,8 @@ resolves its backend exactly the same way, so a plugin that generates fixtures
 can also run them.
 
 A backend class implements `load_workspace`, `structure`,
-`run_structure_check`, `run_twice_delta_nll_scan`, `run_pdf_scan`, and
-`run_function_scan`, and carries a `name` attribute. It may also implement
+`run_twice_delta_nll_scan`, `run_pdf_scan`, and `run_function_scan`, and
+carries a `name` attribute. It may also implement
 `apply_parameter_point`, which checks with a `parameter_point` need, and
 `upconvert`, which is what `tools/upconvert_hs3.py` round-trips fixtures
 through. That `name` — not the
@@ -214,8 +214,10 @@ A `pdf_scan` check has the same shape but needs no dataset, so it also works on 
 `static_integrity` parses `hs3.json` as JSON. This catches malformed files
 before any backend is involved.
 
-`structure_import` imports the HS3 file into the backend and verifies that
-expected PDFs, functions, and datasets are present. In the RooFit backend this
+`structure_import` imports the HS3 file into the backend, asks it which PDFs,
+functions, and datasets it now holds, and verifies that the expected ones are
+among them. The comparison is the runner's, like the numeric one; extra objects
+a backend creates for itself are fine. In the RooFit backend this
 means loading the file into a `RooWorkspace` using `RooJSONFactoryWSTool`.
 
 `twice_delta_nll_scan` is the main quantitative check. It:

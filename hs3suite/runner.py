@@ -33,6 +33,17 @@ def compare_vectors(actual: list[float], expected: list[float], tolerance: dict[
             )
 
 
+def check_structure(actual: dict[str, list[str]], target: dict[str, list[str]]) -> None:
+    """Every name the check lists must be among the objects the backend imported.
+
+    A subset test, not equality: a backend is free to create helper objects of its own.
+    """
+    for key in ("pdfs", "functions", "data"):
+        missing = sorted(set(target.get(key, [])) - set(actual.get(key, [])))
+        if missing:
+            raise AssertionError(f"missing {key}: {missing}")
+
+
 def apply_parameter_point(backend: Any, workspace: Any, name: str, hs3_path: Path) -> None:
     """Have the backend load the named parameter point of the HS3 file.
 
@@ -123,7 +134,7 @@ def _run_fixture(root: Path, backend, fixture: dict[str, Any], expected: dict[st
                         apply_parameter_point(backend, workspace, wanted_point, hs3_path)
                         loaded_point = wanted_point
                 if kind == "structure_import":
-                    backend.run_structure_check(workspace, check)
+                    check_structure(backend.structure(workspace), check.get("target", {}))
                 elif kind == "twice_delta_nll_scan":
                     actual = backend.run_twice_delta_nll_scan(workspace, check, hs3_path)
                     compare_vectors(actual, check["expected"], check["tolerance"])
