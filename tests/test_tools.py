@@ -197,16 +197,51 @@ def test_extend_manifest_keeps_entries_for_other_fixtures(
     assert ids == ["already_there", "synth_basics"]
 
 
-def test_without_extend_manifest_the_index_is_rebuilt_from_scratch(
+def test_naming_fixtures_never_drops_the_other_manifest_entries(
     build_tool, fixture_dir: Path, install_plugin
 ) -> None:
+    """Without ``-e`` this used to replace the whole index by the named fixtures."""
     install_plugin(source=GENERATOR_PLUGIN)
     root = fixture_dir.parents[1]
-    write_json(root / "manifest.json", {"schema_version": 1, "fixtures": [{"test_id": "stale"}]})
+    write_json(root / "manifest.json", {"schema_version": 1, "fixtures": [{"test_id": "other"}]})
 
     build_tool.main(["-f", str(fixture_dir), "-r", str(root)])
     ids = [entry["test_id"] for entry in load_json(root / "manifest.json")["fixtures"]]
-    assert ids == ["synth_basics"]
+    assert ids == ["other", "synth_basics"]
+
+
+def test_a_relative_fixture_path_is_relative_to_the_working_directory(
+    build_tool, fixture_dir: Path, install_plugin, monkeypatch
+) -> None:
+    """Like every other path argument, and like tools/upconvert_hs3.py — not to --root."""
+    install_plugin(source=GENERATOR_PLUGIN)
+    root = fixture_dir.parents[1]
+    monkeypatch.chdir(fixture_dir.parent)
+
+    assert build_tool.main(["-f", "synth_basics", "-r", str(root)]) == 0
+    assert (fixture_dir / "expected.json").is_file()
+
+
+def test_an_unloadable_plugin_exits_two_with_a_message(
+    build_tool, upconvert_tool, fixture_dir: Path, capsys
+) -> None:
+    root = fixture_dir.parents[1]
+    assert build_tool.main(["-f", str(fixture_dir), "-r", str(root), "-b", "nosuchbackend"]) == 2
+    assert upconvert_tool.main([str(fixture_dir / "hs3.json"), "-b", "nosuchbackend"]) == 2
+    assert capsys.readouterr().err.count("ERROR   cannot import backend module") == 2
+
+
+def test_the_generator_imports_without_jsonschema() -> None:
+    """A backend image ships the plugin's dependencies, not the runner's."""
+    import subprocess
+    import sys
+
+    tool = Path(__file__).resolve().parents[1] / "tools" / "build_manifest_and_expected.py"
+    code = (
+        "import sys, runpy; sys.modules['jsonschema'] = None; "
+        f"runpy.run_path({str(tool)!r}, run_name='not_main')"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 def test_a_single_scan_gets_the_clean_default_id_and_several_get_suffixes(
@@ -405,7 +440,19 @@ def test_main_converts_every_fixture_in_the_manifest(
     assert upconvert_tool.main(["--root", str(tmp_path), "--output-dir", str(tmp_path / "out")]) == 0
     converted = json.loads((tmp_path / "out" / "fixtures" / "one" / "hs3.json").read_text())
     assert converted["metadata"]["hs3_version"] == "0.3"
-    assert "UPDATED fixtures/one/hs3.json -> out/fixtures/one/hs3.json" in capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert "UPDATED fixtures/one/hs3.json -> out/fixtures/one/hs3.json" in captured.out
+    assert "stale" not in captured.err
+
+
+def test_replacing_a_fixture_in_place_says_what_is_now_stale(
+    upconvert_tool, tmp_path: Path, install_plugin, capsys
+) -> None:
+    install_plugin(source=UPCONVERT_PLUGIN)
+    write_json(tmp_path / "fixtures" / "one" / "hs3.json", hs3_payload())
+
+    assert upconvert_tool.main(["--root", str(tmp_path)]) == 0
+    assert "manifest hashes and expected.json are stale" in capsys.readouterr().err
 
 
 def test_main_exits_nonzero_and_names_the_file_that_failed(
@@ -417,6 +464,7 @@ def test_main_exits_nonzero_and_names_the_file_that_failed(
     assert upconvert_tool.main(["--root", str(tmp_path)]) == 1
     errors = capsys.readouterr().err
     assert "FAILED fixtures/one/hs3.json: this backend refuses" in errors
+    assert "stale" not in errors
     assert "Failed to upconvert 1 of 1 HS3 file(s)." in errors
 
 

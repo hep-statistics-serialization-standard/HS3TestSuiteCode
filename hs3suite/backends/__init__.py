@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 from importlib import import_module
+from pathlib import Path
 from typing import Any
 
 
@@ -81,3 +82,21 @@ def backend_name(backend: Any, spec: str | None = None) -> str:
     reportable label.
     """
     return getattr(backend, "name", None) or spec or default_spec()
+
+
+def apply_parameter_point(backend: Any, workspace: Any, name: str, hs3_path: Path) -> None:
+    """Have the backend load the named parameter point of the HS3 file.
+
+    A check with a "parameter_point" starts from that point instead of the backend's state
+    after import. A backend that cannot load parameter points must not run such a check as
+    if the key were absent, so the check fails.
+
+    It lives here, not in the runner, because the generator needs it too and must stay
+    importable inside a backend image that has no ``jsonschema``.
+    """
+    apply = getattr(backend, "apply_parameter_point", None)
+    if apply is None:
+        raise AssertionError(
+            f"the backend does not implement apply_parameter_point, needed for parameter_point {name!r}"
+        )
+    apply(workspace, name, hs3_path)
