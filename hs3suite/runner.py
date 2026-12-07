@@ -129,7 +129,7 @@ def _run_fixture(root: Path, backend, fixture: dict[str, Any], expected: dict[st
 
 
 def summarize(results: list[CheckResult]) -> dict[str, int]:
-    summary = {"passed": 0, "failed": 0, "skipped": 0, "xfail": 0}
+    summary = {"passed": 0, "failed": 0, "xfail": 0}
     for result in results:
         summary[result.status] = summary.get(result.status, 0) + 1
     return summary

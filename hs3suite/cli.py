@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         summary = summarize(results)
         print(
             "Summary: "
-            + ", ".join(f"{key}={summary.get(key, 0)}" for key in ("passed", "xfail", "skipped", "failed"))
+            + ", ".join(f"{key}={summary.get(key, 0)}" for key in ("passed", "xfail", "failed"))
         )
         return 1 if summary.get("failed", 0) else 0
     return 2

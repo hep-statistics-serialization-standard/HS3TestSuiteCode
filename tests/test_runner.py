@@ -54,7 +54,7 @@ def test_every_check_kind_reaches_its_backend_method(suite_factory, fake_backend
     suite = suite_factory()
     results = run_suite(suite.root, backend=fake_backend)
 
-    assert summarize(results) == {"passed": 5, "failed": 0, "skipped": 0, "xfail": 0}
+    assert summarize(results) == {"passed": 5, "failed": 0, "xfail": 0}
     assert [call[0] for call in fake_backend.calls] == [
         "run_structure_check",
         "run_twice_delta_nll_scan",
@@ -193,7 +193,7 @@ def test_an_expected_failure_collapses_the_fixture_to_one_xfail(
     fake_backend.results["run_pdf_scan"] = [9.0, 9.0, 9.0]
 
     results = run_suite(suite.root, backend=fake_backend)
-    assert summarize(results) == {"passed": 0, "failed": 0, "skipped": 0, "xfail": 1}
+    assert summarize(results) == {"passed": 0, "failed": 0, "xfail": 1}
     assert results[0].check_id == "<fixture>"
     assert "known gap in the fake backend" in results[0].message
 
@@ -215,7 +215,7 @@ def test_an_unexpected_pass_is_a_failure_so_the_manifest_gets_reviewed(
     suite = suite_factory(backend_expectations=XFAIL)
     results = run_suite(suite.root, backend=fake_backend)
 
-    assert summarize(results) == {"passed": 0, "failed": 1, "skipped": 0, "xfail": 0}
+    assert summarize(results) == {"passed": 0, "failed": 1, "xfail": 0}
     assert results[0].message.startswith("XPASS: ")
 
 
@@ -274,7 +274,7 @@ def test_run_exits_zero_and_prints_test_id_double_colon_check_id(
     output = capsys.readouterr().out
     assert "Backend: installed-fake" in output
     assert "PASSED  synth_basics::static_integrity" in output
-    assert "Summary: passed=1, xfail=0, skipped=0, failed=0" in output
+    assert "Summary: passed=1, xfail=0, failed=0" in output
 
 
 def test_run_exits_one_when_a_check_fails(suite_factory, install_plugin, capsys) -> None:
