@@ -36,10 +36,14 @@ In practice a run happens inside a reference-backend image, which supplies both
 the plugin and its runtime (ROOT, for the RooFit backend):
 
 ```bash
-docker run --rm -v "$PWD":/work -w /work \
-  -e PYTHONPATH=/work/.hs3suite:/opt/hs3testsuite "$IMAGE" \
-  python3 -m hs3suite run --root /work
+docker run --rm -v "$PWD":/work -w /work "$IMAGE" \
+  sh -c 'PYTHONPATH=/work/.hs3suite:$PYTHONPATH python3 -m hs3suite run --root /work'
 ```
+
+The image's own `PYTHONPATH` is extended, not replaced: it is how the image finds
+its plugin and, for RooFit, ROOT itself, so `docker run -e PYTHONPATH=...` would
+hide both. The runner's one dependency, `jsonschema`, has to be importable in
+the image too.
 
 Validate the runner itself — no fixtures, no plugin, no ROOT required:
 
@@ -93,7 +97,8 @@ from `hs3suite`, and a backend repository verifies its plugin by running
 A fixtures repository holds `manifest.json` at its root and, per fixture:
 
 - `fixtures/<test_id>/hs3.json`: frozen HS3 model file.
-- `fixtures/<test_id>/metadata.json`: human-readable provenance and notes.
+- `fixtures/<test_id>/metadata.json`: hand-written provenance and notes, and the
+  scans from which `expected.json` is generated.
 - `fixtures/<test_id>/expected.json`: machine-readable checks and frozen
   expected values.
 
@@ -147,9 +152,27 @@ Each fixture directory contains three files.
 `hs3.json` is the actual HS3 input file consumed by backends. It is the thing
 under test.
 
-`metadata.json` is descriptive. It records the source tutorial, title,
-description, reference backend, and notes about any intentional modifications
-from the original tutorial.
+`metadata.json` is written by hand and is the generator's input. It records the
+source, title, description, reference backend, and notes about any intentional
+modifications from the source. It also lists the scans to freeze, under
+`nll_scans`, `pdf_scans` and `function_scans`; each entry becomes one check of
+the matching kind in `expected.json`:
+
+```json
+"nll_scans":      [{ "id": "mean", "pdf": "gauss", "data": "gaussData",
+                     "parameters": ["mean"], "points": [[-1.0], [0.0], [1.0]] }],
+"pdf_scans":      [{ "pdf": "gauss", "observables": ["x"],
+                     "parameters": ["x"], "points": [[-2.0], [0.0], [2.0]] }],
+"function_scans": [{ "function": "bias",
+                     "parameters": ["truth"], "points": [[103.0], [113.0]] }]
+```
+
+An `nll_scans` entry names either `pdf` and `data` or a `likelihood`. `id` is
+optional: a single scan of a kind is named after the kind, several are numbered.
+The optional `semantic`, `tags`, `conformance` and `backend_expectations` are
+copied into the fixture's manifest entry. A fixture whose `metadata.json` lists
+no scans gets no numeric checks. The schema is
+`hs3suite/schemas/metadata.schema.json`.
 
 `expected.json` defines the checks. A typical file has:
 
@@ -190,9 +213,11 @@ backend after import (which is the point `default_values`): the backend loads it
 where it has the notion, the `const` flags of its parameters, before the `reference_point` is applied.
 Files with several parameter points need this when `default_values` is not the point a check is meant
 for, e.g. when it holds the result of a conditional fit. A parameter point need not list all parameters,
-so the runner gives every change of the parameter point a fresh import of the file; checks without the
-key always run from the state after import. A backend that cannot load parameter points fails such a
-check instead of ignoring the key.
+so it cannot be undone by loading another one: once a check has loaded a parameter point, the next
+check that wants a different one, or none, gets a fresh import of the file. Consecutive checks with the
+same parameter point share one import, and so do all checks up to and including the first that loads a
+point; what resets the values between them is the `reference_point` every scan re-applies. A backend that cannot load parameter
+points fails such a check instead of ignoring the key.
 
 A `pdf_scan` check has the same shape but needs no dataset, so it also works on an `hs3.json` with no `data` section at all:
 
@@ -250,8 +275,8 @@ prefers `2DeltaNLL` over raw NLL: an unnormalised pdf value carries an arbitrary
 backend-dependent constant. Declaring the observables in the fixture makes the normalisation domain
 part of the frozen contract rather than an implicit backend convention.
 
-`function_scan` needs no normalisation set: a `RooAbsReal` has no normalisation to
-apply, so its raw value is already comparable across backends.
+`function_scan` needs no normalisation set: a plain function has no normalisation
+to apply, so its raw value is already comparable across backends.
 
 ## Backend Imports
 
@@ -292,6 +317,10 @@ Expected failures count as `XFAIL`, not as failed tests. If an expected-failing
 fixture unexpectedly passes, the runner reports `XPASS` as a failure so the
 manifest can be reviewed.
 
+When the backend that *generates* a fixture is the one marked `xfail`, it cannot
+freeze numbers for it, so the fixture's `expected.json` holds no numeric checks
+at all — for any backend. Such a fixture tests import only.
+
 Marking a gap as `xfail` is a choice a backend makes per fixture. A backend
 under active development is better off leaving its gaps unmarked, so that
 unsupported HS3 features and numerical disagreements surface as plain `FAILED`
@@ -315,8 +344,8 @@ The runner does the following:
 
 Validation and hash failures abort the run before any check executes, because a
 fixture whose model no longer matches its frozen hash cannot be meaningfully
-compared. The command exits with a nonzero status only if there are real
-failures.
+compared. The command exits with 0 if nothing failed, with 1 if a check or the
+suite validation failed, and with 2 if the backend plugin could not be loaded.
 
 ## Updating Tests
 
@@ -328,8 +357,12 @@ expected value is changed, keep these pieces consistent:
 - `fixtures/<test_id>/metadata.json`
 - `manifest.json` hashes and check list
 
-`tools/build_manifest_and_expected.py -e -f fixtures/<test_id>` regenerates the
-last three from the first, through the same backend plugin the runner uses.
+`tools/build_manifest_and_expected.py -e -f fixtures/<test_id>` regenerates
+`expected.json` and the fixture's manifest entry from `hs3.json` and
+`metadata.json`, through the same backend plugin the runner uses.
+`metadata.json` is only read: the scans it lists are the checks that get
+generated, so regenerating a fixture whose `metadata.json` lists none removes
+its numeric checks.
 
 The pytest coverage in this repository checks the plugin seam, the scan specs,
 schemas, hashes, feature extraction, runner dispatch, CLI exit codes,

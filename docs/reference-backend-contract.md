@@ -1,13 +1,14 @@
 # Reference-backend generation contract
 
 This document specifies what a reference-backend Docker image must provide so the
-`generate` job in `.github/workflows/update-fixtures.yaml` can use it to generate a
-*new* fixture's `expected.json` and manifest entry when a PR adds
-`fixtures/<test_id>/hs3.json` + `metadata.json` and is labeled `generate fixtures`.
-This flow is for onboarding new fixtures only — it never re-generates or mutates an
-already-committed fixture.
+`generate` job of the fixtures repository's `.github/workflows/update-fixtures.yaml`
+can use it to generate a fixture's `expected.json` and manifest entry when a PR there
+adds `fixtures/<test_id>/hs3.json` + `metadata.json` and is labeled
+`generate fixtures`. The job runs for every fixture of which the PR adds or changes
+both files, so re-applying the label regenerates, and a PR that edits both files of a
+committed fixture regenerates that one too.
 
-It exists so that adding a new reference backend never requires touching this
+It exists so that adding a new reference backend never requires touching that
 workflow, and never requires the backend author to write Python. The Python
 pipeline (`tools/build_manifest_and_expected.py`, driven by a `hs3suite_backend`
 plugin — see *The `hs3suite_backend` plugin seam* below) remains the default,
@@ -21,6 +22,8 @@ exists for everyone else.
 the container image reference (`matrix.image`) for the `generate` job. That field must
 therefore be a real, pullable image reference (e.g.
 `ghcr.io/your-org/hs3testsuite-mybackend:1.0`), not just a human-readable label.
+Fixtures that predate this flow carry such a label (`roofit 6.41.01`); they cannot go
+through the job until it is replaced by an image reference.
 
 ## The `generate-fixtures` executable
 
@@ -43,17 +46,17 @@ Called as, e.g.:
 generate-fixtures "$GITHUB_WORKSPACE/fixtures/rf101_basics"
 ```
 
-**Environment:** the step runs inside the already-checked-out PR branch. Working
-directory is the repo root (`$GITHUB_WORKSPACE`). `<fixture-dir>/hs3.json` and
+**Environment:** the step runs inside the already-checked-out PR branch of the
+fixtures repository. Working directory is its root (`$GITHUB_WORKSPACE`). `<fixture-dir>/hs3.json` and
 `<fixture-dir>/metadata.json` already exist on disk (the PR that triggers this flow
 adds both).
 
 **Required effects on success:**
 
-- `<fixture-dir>/expected.json` is written, valid against
+- `<fixture-dir>/expected.json` is written, valid against this repository's
   `hs3suite/schemas/expected.schema.json`.
-- `<repo-root>/manifest.json` is *extended* (not replaced) with this fixture's entry,
-  valid against `hs3suite/schemas/manifest.schema.json` — including correct
+- `manifest.json` at the fixtures repository's root is *extended* (not replaced) with
+  this fixture's entry, valid against `hs3suite/schemas/manifest.schema.json` — including correct
   `hashes.sha256` / `hashes.canonical_sha256` for `hs3.json` (see `raw_sha256` /
   `canonical_sha256` in `hs3suite/manifest.py`).
 
@@ -158,8 +161,7 @@ not import from the `hs3suite` package (no relative imports), and its own depend
 are its own problem. Naming matters — a module or class under a different name is not
 found, and the loader will say exactly that rather than silently substituting anything.
 
-For the RooFit reference image, `generate-fixtures` is a thin wrapper that sources the
-ROOT environment and execs
+For the RooFit reference image, `generate-fixtures` is a thin wrapper that execs
 `python3 "$GITHUB_WORKSPACE/.hs3suite/tools/build_manifest_and_expected.py" -e -f "$1"`
 — i.e. it delegates to this repo's existing Python pipeline, checked out alongside the
 fixtures. The tool treats the working directory as the suite root (override with
