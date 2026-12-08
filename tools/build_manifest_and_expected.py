@@ -11,7 +11,6 @@ from hs3suite.backends import (  # noqa: E402
     DEFAULT_CLASS,
     DEFAULT_MODULE,
     ENV_VAR,
-    apply_parameter_point,
     backend_name,
     build_backend,
 )
@@ -22,6 +21,7 @@ from hs3suite.manifest import (  # noqa: E402
     raw_sha256,
     write_json,
 )
+from hs3suite.runner import apply_parameter_point  # noqa: E402
 from hs3suite.specs import FIXTURES as LEGACY_FIXTURES  # noqa: E402
 from hs3suite.specs import (  # noqa: E402
     FixtureSpec,

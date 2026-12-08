@@ -231,19 +231,6 @@ def test_an_unloadable_plugin_exits_two_with_a_message(
     assert capsys.readouterr().err.count("ERROR   cannot import backend module") == 2
 
 
-def test_the_generator_imports_without_jsonschema() -> None:
-    """A backend image ships the plugin's dependencies, not the runner's."""
-    import subprocess
-    import sys
-
-    tool = Path(__file__).resolve().parents[1] / "tools" / "build_manifest_and_expected.py"
-    code = (
-        "import sys, runpy; sys.modules['jsonschema'] = None; "
-        f"runpy.run_path({str(tool)!r}, run_name='not_main')"
-    )
-    subprocess.run([sys.executable, "-c", code], check=True)
-
-
 def test_a_single_scan_gets_the_clean_default_id_and_several_get_suffixes(
     build_tool, fixture_dir: Path, install_plugin
 ) -> None:

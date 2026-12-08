@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .backends import apply_parameter_point  # noqa: F401  (re-exported)
 from .backends import backend_name as resolve_backend_name
 from .backends import build_backend
 from .manifest import load_json, verify_hashes
@@ -32,6 +31,21 @@ def compare_vectors(actual: list[float], expected: list[float], tolerance: dict[
                 f"point {index}: got {got:.17g}, expected {want:.17g}, "
                 f"delta {delta:.3g} > {allowed:.3g}"
             )
+
+
+def apply_parameter_point(backend: Any, workspace: Any, name: str, hs3_path: Path) -> None:
+    """Have the backend load the named parameter point of the HS3 file.
+
+    A check with a "parameter_point" starts from that point instead of the backend's state
+    after import. A backend that cannot load parameter points must not run such a check as
+    if the key were absent, so the check fails.
+    """
+    apply = getattr(backend, "apply_parameter_point", None)
+    if apply is None:
+        raise AssertionError(
+            f"the backend does not implement apply_parameter_point, needed for parameter_point {name!r}"
+        )
+    apply(workspace, name, hs3_path)
 
 
 def run_suite(
