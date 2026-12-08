@@ -70,8 +70,20 @@ def load_backend_class(spec: str | None = None) -> type:
 
 
 def build_backend(spec: str | None = None) -> Any:
-    """Import and instantiate the backend named by ``spec``."""
-    return load_backend_class(spec)()
+    """Import and instantiate the backend named by ``spec``.
+
+    A constructor that raises — a plugin doing its ``import ROOT`` there, say — is the
+    same kind of setup problem as a module that cannot be imported, so it surfaces as
+    the same ``RuntimeError``.
+    """
+    backend_class = load_backend_class(spec)
+    try:
+        return backend_class()
+    except Exception as exc:
+        raise RuntimeError(
+            f"backend class {backend_class.__name__} could not be instantiated: "
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
 
 
 def backend_name(backend: Any, spec: str | None = None) -> str:

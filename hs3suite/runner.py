@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from pathlib import Path
 from typing import Any
 
 from .backends import backend_name as resolve_backend_name
 from .backends import build_backend
 from .manifest import load_json, verify_hashes
-from .validation import validate_suite
+from .validation import manifest_errors, validate_suite
 
 
 @dataclass
@@ -26,7 +27,9 @@ def compare_vectors(actual: list[float], expected: list[float], tolerance: dict[
     for index, (got, want) in enumerate(zip(actual, expected, strict=True)):
         allowed = atol + rtol * abs(want)
         delta = abs(got - want)
-        if delta > allowed:
+        # NaN compares false to everything and an infinite expectation allows everything,
+        # so a non-finite value on either side is a failure in its own right.
+        if not (math.isfinite(got) and math.isfinite(want) and delta <= allowed):
             raise AssertionError(
                 f"point {index}: got {got:.17g}, expected {want:.17g}, "
                 f"delta {delta:.3g} > {allowed:.3g}"
@@ -57,13 +60,28 @@ def run_suite(
     if backend is None:
         backend = build_backend(backend_spec)
     backend_name = resolve_backend_name(backend, backend_spec)
-    manifest = load_json(root / "manifest.json")
-    results: list[CheckResult] = []
+    # An unreadable or schema-invalid manifest leaves nothing to iterate over, so it is
+    # reported on its own before anything else looks inside it.
+    try:
+        manifest = load_json(root / "manifest.json")
+    except (OSError, ValueError) as exc:
+        return [CheckResult("<suite>", "schema_validation", "failed", f"manifest.json: {exc}")]
+    results = [
+        CheckResult("<suite>", "schema_validation", "failed", error)
+        for error in manifest_errors(manifest)
+    ]
+    if results:
+        return results
 
     for error in validate_suite(root):
         results.append(CheckResult("<suite>", "schema_validation", "failed", error))
     for error in verify_hashes(root, manifest):
         results.append(CheckResult("<suite>", "hash_validation", "failed", error))
+    known = {fixture["test_id"] for fixture in manifest["fixtures"]}
+    for test_id in sorted((selected or set()) - known):
+        results.append(
+            CheckResult("<suite>", "selection", "failed", f"no fixture with test_id {test_id!r}")
+        )
     if any(result.status == "failed" for result in results):
         return results
 

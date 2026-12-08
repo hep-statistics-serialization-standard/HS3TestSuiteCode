@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from hs3suite.cli import build_parser, main
+from hs3suite.manifest import load_json, write_json
 from hs3suite.runner import CheckResult, _run_fixture, compare_vectors, run_suite, summarize
 
 from conftest import scan_check
@@ -43,6 +44,24 @@ def test_compare_vectors_names_the_offending_point() -> None:
 def test_compare_vectors_rejects_a_length_mismatch_before_comparing() -> None:
     with pytest.raises(AssertionError, match="length mismatch: 2 != 3"):
         compare_vectors([1.0, 2.0], [1.0, 2.0, 3.0], {"rtol": 1e-8, "atol": 1e-7})
+
+
+@pytest.mark.parametrize(
+    ("actual", "expected"),
+    [(float("nan"), 1.0), (1.0, float("nan")), (float("inf"), float("inf")), (5.0, float("inf"))],
+)
+def test_compare_vectors_rejects_non_finite_values(actual: float, expected: float) -> None:
+    """NaN compares false to everything and an infinite expectation allows everything."""
+    with pytest.raises(AssertionError, match="point 0:"):
+        compare_vectors([actual], [expected], {"rtol": 1e-8, "atol": 1e-7})
+
+
+def test_write_json_refuses_nan_without_touching_the_file(tmp_path) -> None:
+    path = tmp_path / "expected.json"
+    write_json(path, {"expected": [1.0]})
+    with pytest.raises(ValueError):
+        write_json(path, {"expected": [float("nan")]})
+    assert load_json(path) == {"expected": [1.0]}
 
 
 # --------------------------------------------------------------------------------------
@@ -151,6 +170,17 @@ def test_selection_runs_only_the_named_fixtures(suite_factory, fake_backend) -> 
     assert {result.test_id for result in results} == {"second"}
 
 
+def test_selecting_an_unknown_fixture_fails_instead_of_running_nothing(
+    suite_factory, fake_backend
+) -> None:
+    suite = suite_factory(test_ids=("first",))
+    results = run_suite(suite.root, backend=fake_backend, selected={"first", "frist"})
+
+    assert [(r.check_id, r.status) for r in results] == [("selection", "failed")]
+    assert "'frist'" in results[0].message
+    assert fake_backend.calls == []
+
+
 # --------------------------------------------------------------------------------------
 # Validation gates the whole run
 # --------------------------------------------------------------------------------------
@@ -176,6 +206,32 @@ def test_a_schema_error_aborts_before_any_check_executes(suite_factory, fake_bac
     assert [result.check_id for result in results] == ["schema_validation"]
     assert results[0].test_id == "<suite>"
     assert fake_backend.calls == []
+
+
+def test_a_schema_invalid_manifest_is_reported_rather_than_raised(
+    suite_factory, fake_backend
+) -> None:
+    suite = suite_factory()
+    suite.rewrite_manifest({"schema_version": 1})
+
+    results = run_suite(suite.root, backend=fake_backend)
+    assert [result.check_id for result in results] == ["schema_validation"]
+    assert results[0].message.startswith("manifest.json: ")
+
+
+@pytest.mark.parametrize("content", [None, "{not json"])
+def test_a_missing_or_unparseable_manifest_is_reported_rather_than_raised(
+    suite_factory, fake_backend, content
+) -> None:
+    suite = suite_factory()
+    manifest_path = suite.root / "manifest.json"
+    manifest_path.unlink()
+    if content is not None:
+        manifest_path.write_text(content, encoding="utf-8")
+
+    results = run_suite(suite.root, backend=fake_backend)
+    assert [(r.check_id, r.status) for r in results] == [("schema_validation", "failed")]
+    assert results[0].message.startswith("manifest.json: ")
 
 
 # --------------------------------------------------------------------------------------
@@ -291,6 +347,21 @@ def test_run_exits_two_when_the_plugin_cannot_be_loaded(suite_factory, capsys) -
     suite = suite_factory()
     assert main(["run", "--root", str(suite.root), "--backend", "nosuchbackend"]) == 2
     assert "ERROR   cannot import backend module 'nosuchbackend'" in capsys.readouterr().out
+
+
+def test_run_exits_two_when_the_plugin_cannot_be_instantiated(
+    suite_factory, install_plugin, capsys
+) -> None:
+    """The RooFit plugin imports ROOT in ``__init__``: still a setup problem, still 2."""
+    suite = suite_factory()
+    install_plugin(
+        source="class HS3TestSuiteBackend:\n    def __init__(self):\n        import no_such_root\n"
+    )
+
+    assert main(["run", "--root", str(suite.root), "--backend", "hs3suite_backend"]) == 2
+    output = capsys.readouterr().out
+    assert "ERROR   backend class HS3TestSuiteBackend could not be instantiated" in output
+    assert "no_such_root" in output
 
 
 def test_test_id_is_repeatable(suite_factory, install_plugin, capsys) -> None:
