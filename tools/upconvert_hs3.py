@@ -168,7 +168,11 @@ def main(argv: list[str] | None = None) -> int:
         print("No HS3 files found.", file=sys.stderr)
         return 1
 
-    backend = build_backend(args.backend)
+    try:
+        backend = build_backend(args.backend)
+    except RuntimeError as exc:
+        print(f"ERROR   {exc}", file=sys.stderr)
+        return 2
     upconvert = backend_upconvert(backend, args.backend)
     if accepts_verbose(upconvert):
         upconvert = partial(upconvert, verbose=args.verbose)
@@ -180,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
     failures: list[tuple[Path, Exception]] = []
+    replaced = False
 
     for input_path in hs3_files:
         output_path = output_path_for(input_path, root, output_dir)
@@ -193,9 +198,19 @@ def main(argv: list[str] | None = None) -> int:
         source = display_path(input_path, root)
         target = display_path(output_path, root)
         if source == target:
+            replaced = True
             print(f"UPDATED {source}")
         else:
             print(f"UPDATED {source} -> {target}")
+
+    if replaced:
+        # The runner refuses a suite whose models no longer match their frozen hashes.
+        print(
+            "note: files were replaced in place, so their manifest hashes and "
+            "expected.json are stale; regenerate each with "
+            "tools/build_manifest_and_expected.py -f <fixture dir>.",
+            file=sys.stderr,
+        )
 
     if failures:
         print(f"Failed to upconvert {len(failures)} of {len(hs3_files)} HS3 file(s).", file=sys.stderr)
