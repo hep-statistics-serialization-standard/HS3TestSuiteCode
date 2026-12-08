@@ -183,7 +183,7 @@ independent of any specific new fixture: run a candidate `generate-fixtures` ima
 against a fixed set of existing fixtures that are tagged as using only HS3 "core"
 features (features every conformant backend is expected to support), and check
 agreement there. This requires fixtures to be mapped to conformance classes first,
-which doesn't exist yet (see `conformance`/`semantic` fields in `hs3suite/specs.py` and
+which doesn't exist yet (see the `conformance`/`semantic` fields of `metadata.json` and
 `features` in `manifest.json` for the current, incomplete building blocks). Until that
 mapping exists, there is no automated backend-container validation — new
 non-RooFit-generated fixtures are trusted on review, not gated by CI.

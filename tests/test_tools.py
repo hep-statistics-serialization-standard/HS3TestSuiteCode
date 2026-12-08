@@ -222,6 +222,13 @@ def test_a_relative_fixture_path_is_relative_to_the_working_directory(
     assert (fixture_dir / "expected.json").is_file()
 
 
+def test_fixtures_must_be_named(build_tool, capsys) -> None:
+    """There is no built-in list of fixtures to fall back on any more."""
+    with pytest.raises(SystemExit):
+        build_tool.main([])
+    assert "--fixtures" in capsys.readouterr().err
+
+
 def test_an_unloadable_plugin_exits_two_with_a_message(
     build_tool, upconvert_tool, fixture_dir: Path, capsys
 ) -> None:
@@ -531,22 +538,6 @@ def test_the_expectation_reaches_the_manifest_entry_too(
     assert entry["backend_expectations"] == {"fake": {"xfail": True, "reason": "cannot import"}}
 
 
-def test_written_metadata_records_the_backend_the_fixture_was_generated_with(build_tool) -> None:
-    """CI uses reference_backend as the container image, so it must be the spec's own
-    value rather than a hard-coded RooFit version."""
-    from hs3suite.specs import FixtureSpec
-
-    spec = FixtureSpec(
-        test_id="synth_basics",
-        title="t",
-        source="s",
-        description="d",
-        nll_scans=(),
-        reference_backend="ghcr.io/example/backend:1.0",
-    )
-    assert build_tool.build_metadata(spec)["reference_backend"] == "ghcr.io/example/backend:1.0"
-
-
 def test_a_fixture_without_modified_from_source_still_generates(
     build_tool, fixture_dir: Path, install_plugin
 ) -> None:
@@ -557,35 +548,3 @@ def test_a_fixture_without_modified_from_source_still_generates(
     write_json(fixture_dir / "metadata.json", metadata)
 
     assert build_tool.main(["-f", str(fixture_dir), "-r", str(fixture_dir.parents[1])]) == 0
-
-
-def test_a_legacy_fixtures_expectation_survives_regeneration_from_its_metadata(
-    build_tool, tmp_path: Path, install_plugin, monkeypatch
-) -> None:
-    """The legacy path writes metadata.json from the spec; a later ``-f`` run reads the
-    spec back out of that file, so whatever the first run leaves out is lost for good."""
-    from hs3suite.specs import FixtureSpec, NLLScanSpec
-    from hs3suite.validation import validate_suite
-
-    install_plugin(source=GENERATOR_PLUGIN)
-    expectations = {"some_other_backend": {"xfail": True, "reason": "cannot import"}}
-    spec = FixtureSpec(
-        test_id="legacy_one",
-        title="t",
-        source="s",
-        description="d",
-        nll_scans=(NLLScanSpec.one_dim("gauss", "gaussData", "mu", (0.0, 1.0)),),
-        reference_backend="fake 1.0",
-        backend_expectations=expectations,
-    )
-    monkeypatch.setattr(build_tool, "LEGACY_FIXTURES", (spec,))
-    fixture_dir = tmp_path / "fixtures" / "legacy_one"
-    write_json(fixture_dir / "hs3.json", hs3_payload())
-
-    build_tool.main(["-r", str(tmp_path)])
-    assert validate_suite(tmp_path) == []
-    assert load_json(fixture_dir / "metadata.json")["backend_expectations"] == expectations
-
-    build_tool.main(["-e", "-f", str(fixture_dir), "-r", str(tmp_path)])
-    entry = load_json(tmp_path / "manifest.json")["fixtures"][0]
-    assert entry["backend_expectations"] == expectations

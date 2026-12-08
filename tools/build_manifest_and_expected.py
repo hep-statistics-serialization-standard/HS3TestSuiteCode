@@ -22,7 +22,6 @@ from hs3suite.manifest import (  # noqa: E402
     write_json,
 )
 from hs3suite.runner import apply_parameter_point  # noqa: E402
-from hs3suite.specs import FIXTURES as LEGACY_FIXTURES  # noqa: E402
 from hs3suite.specs import (  # noqa: E402
     FixtureSpec,
     FunctionScanSpec,
@@ -155,22 +154,6 @@ def build_expected(
     return {"schema_version": 1, "test_id": spec.test_id, "checks": checks}
 
 
-def build_metadata(spec) -> dict[str, Any]:
-    metadata = {
-        "schema_version": 1,
-        "test_id": spec.test_id,
-        "title": spec.title,
-        "source": spec.source,
-        "description": spec.description,
-        "notes": list(spec.notes),
-        "modified_from_source": spec.modified_from_source,
-        "reference_backend": spec.reference_backend,
-    }
-    if spec.backend_expectations:
-        metadata["backend_expectations"] = spec.backend_expectations
-    return metadata
-
-
 def build_manifest_entry(
     spec, payload: dict[str, Any], fixture_dir: Path, root: Path
 ) -> dict[str, Any]:
@@ -226,22 +209,19 @@ def main(argv: list[str] | None = None) -> int:
         "--fixtures",
         "-f",
         nargs="+",
-        default=[],
+        required=True,
         type=Path,
         help=(
-            "fixture directories to build, relative to the working directory; their "
-            "entries are added to or replaced in an existing manifest.json "
-            "(default: all legacy specs under <root>/fixtures)"
+            "fixture directories to build, each holding hs3.json and metadata.json, "
+            "relative to the working directory; their entries are added to or replaced "
+            "in an existing manifest.json"
         ),
     )
     parser.add_argument(
         "--extend-manifest",
         "-e",
         action="store_true",
-        help=(
-            "keep the manifest entries of fixtures that are not being built; always the "
-            "case with --fixtures, so only the legacy run without it needs the flag"
-        ),
+        help="accepted for compatibility; other fixtures' manifest entries are always kept",
     )
     parser.add_argument(
         "--root",
@@ -271,52 +251,32 @@ def main(argv: list[str] | None = None) -> int:
     # (spec, fixture directory) pairs; the directory is where hs3.json and the generated
     # metadata.json/expected.json live.
     FIXTURES: list[tuple[Any, Path]] = []
-    if len(args.fixtures) > 0:
-        print("generate fixtures for the test cases:")
-        print("\n".join(str(path) for path in args.fixtures))
-        for testcase_path in args.fixtures:
-            fixture_dir = testcase_path.resolve()
-            md = load_json(fixture_dir / "metadata.json")
-            md["nll_scans"] = _specs(md, "nll_scans", NLLScanSpec)
-            md["pdf_scans"] = _specs(md, "pdf_scans", PdfScanSpec)
-            md["function_scans"] = _specs(md, "function_scans", FunctionScanSpec)
-            spec = FixtureSpec(
-                test_id=md["test_id"],
-                title=md["title"],
-                source=md["source"],
-                description=md["description"],
-                nll_scans=md.get("nll_scans", ()),
-                pdf_scans=md.get("pdf_scans", ()),
-                function_scans=md.get("function_scans", ()),
-                semantic=md.get("semantic", ()),
-                tags=md.get("tags", ()),
-                conformance=md.get("conformance", ()),
-                # Optional in metadata.schema.json, so absent means "not modified"
-                # rather than a fixture that cannot be generated.
-                modified_from_source=md.get("modified_from_source", False),
-                notes=md.get("notes", ""),
-                backend_expectations=md.get("backend_expectations", {}),
-                reference_backend=md["reference_backend"],
-            )
-            FIXTURES.append((spec, fixture_dir))
-    else:
-        FIXTURES = [
-            (spec, root / "fixtures" / spec.test_id) for spec in LEGACY_FIXTURES
-        ]
+    print("generate fixtures for the test cases:")
+    print("\n".join(str(path) for path in args.fixtures))
+    for testcase_path in args.fixtures:
+        fixture_dir = testcase_path.resolve()
+        md = load_json(fixture_dir / "metadata.json")
+        spec = FixtureSpec(
+            test_id=md["test_id"],
+            nll_scans=_specs(md, "nll_scans", NLLScanSpec),
+            pdf_scans=_specs(md, "pdf_scans", PdfScanSpec),
+            function_scans=_specs(md, "function_scans", FunctionScanSpec),
+            semantic=md.get("semantic", ()),
+            tags=md.get("tags", ()),
+            conformance=md.get("conformance", ()),
+            backend_expectations=md.get("backend_expectations", {}),
+        )
+        FIXTURES.append((spec, fixture_dir))
     for spec, fixture_dir in FIXTURES:
         payload = load_json(fixture_dir / "hs3.json")
-        metadata_path = fixture_dir / "metadata.json"
-        if not metadata_path.exists():
-            write_json(metadata_path, build_metadata(spec))
         write_json(
             fixture_dir / "expected.json",
             build_expected(spec, payload, backend, fixture_dir, args.backend),
         )
 
     manifest_path = root / "manifest.json"
-    # Naming fixtures means "these ones": dropping every other entry from the index is
-    # never what that asks for, with or without --extend-manifest.
-    if (args.extend_manifest or args.fixtures) and manifest_path.exists():
+    # Building some fixtures never drops the others from the index.
+    if manifest_path.exists():
         manifest = load_json(manifest_path)
         manifest["schema_version"] = 1
         manifest["generated_by"] = "tools/build_manifest_and_expected.py"
