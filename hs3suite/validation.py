@@ -36,7 +36,12 @@ def manifest_errors(manifest: Any) -> list[str]:
     return []
 
 
-def validate_suite(root: Path) -> list[str]:
+def validate_suite(root: Path, selected: set[str] | None = None) -> list[str]:
+    """Schema and file errors of the suite, or of the ``selected`` fixtures only.
+
+    A suite whose documents are downloaded (``tools/fetch_hepdata.py``) need not be
+    complete on disk to run part of it.
+    """
     schemas = {name: load_schema(name) for name in SCHEMAS}
     manifest = load_json(root / "manifest.json")
     errors = manifest_errors(manifest)
@@ -44,6 +49,8 @@ def validate_suite(root: Path) -> list[str]:
         return errors
 
     for fixture in manifest["fixtures"]:
+        if selected and fixture["test_id"] not in selected:
+            continue
         fixture_dir = root / fixture["path"]
         hs3_path = fixture_dir / "hs3.json"
         if not hs3_path.exists():
