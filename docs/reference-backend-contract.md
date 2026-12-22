@@ -162,7 +162,8 @@ For the RooFit reference image, `generate-fixtures` is a thin wrapper that sourc
 ROOT environment and execs
 `python3 "$GITHUB_WORKSPACE/.hs3suite/tools/build_manifest_and_expected.py" -e -f "$1"`
 — i.e. it delegates to this repo's existing Python pipeline, checked out alongside the
-fixtures. The tool treats the working directory as the suite root (override with
+fixtures. That pipeline imports the `hs3suite` package, so an image that uses it has to
+provide the package's one dependency, `jsonschema`. The tool treats the working directory as the suite root (override with
 `--root`), so `fixtures/` and `manifest.json` are resolved under `$GITHUB_WORKSPACE`
 rather than next to the script. A backend author working in another
 language instead ships a self-contained `generate-fixtures` that reproduces the same

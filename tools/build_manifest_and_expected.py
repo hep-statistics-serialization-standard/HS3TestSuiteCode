@@ -228,9 +228,21 @@ def main(argv: list[str] | None = None) -> int:
         nargs="+",
         default=[],
         type=Path,
-        help="fixture directories to build (default: all legacy specs under <root>/fixtures)",
+        help=(
+            "fixture directories to build, relative to the working directory; their "
+            "entries are added to or replaced in an existing manifest.json "
+            "(default: all legacy specs under <root>/fixtures)"
+        ),
     )
-    parser.add_argument("--extend-manifest", "-e", action="store_true")
+    parser.add_argument(
+        "--extend-manifest",
+        "-e",
+        action="store_true",
+        help=(
+            "keep the manifest entries of fixtures that are not being built; always the "
+            "case with --fixtures, so only the legacy run without it needs the flag"
+        ),
+    )
     parser.add_argument(
         "--root",
         "-r",
@@ -250,7 +262,11 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     root = args.root.resolve()
-    backend = build_backend(args.backend)
+    try:
+        backend = build_backend(args.backend)
+    except RuntimeError as exc:
+        print(f"ERROR   {exc}", file=sys.stderr)
+        return 2
 
     # (spec, fixture directory) pairs; the directory is where hs3.json and the generated
     # metadata.json/expected.json live.
@@ -259,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
         print("generate fixtures for the test cases:")
         print("\n".join(str(path) for path in args.fixtures))
         for testcase_path in args.fixtures:
-            fixture_dir = (root / testcase_path).resolve()
+            fixture_dir = testcase_path.resolve()
             md = load_json(fixture_dir / "metadata.json")
             md["nll_scans"] = _specs(md, "nll_scans", NLLScanSpec)
             md["pdf_scans"] = _specs(md, "pdf_scans", PdfScanSpec)
@@ -298,7 +314,9 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     manifest_path = root / "manifest.json"
-    if args.extend_manifest and manifest_path.exists():
+    # Naming fixtures means "these ones": dropping every other entry from the index is
+    # never what that asks for, with or without --extend-manifest.
+    if (args.extend_manifest or args.fixtures) and manifest_path.exists():
         manifest = load_json(manifest_path)
         manifest["schema_version"] = 1
         manifest["generated_by"] = "tools/build_manifest_and_expected.py"
