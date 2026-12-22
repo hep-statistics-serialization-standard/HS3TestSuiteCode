@@ -27,14 +27,21 @@ def load_schema(name: str) -> Any:
     return json.loads(resource.read_text(encoding="utf-8"))
 
 
-def validate_suite(root: Path) -> list[str]:
-    errors: list[str] = []
-    schemas = {name: load_schema(name) for name in SCHEMAS}
-    manifest = load_json(root / "manifest.json")
+def manifest_errors(manifest: Any) -> list[str]:
+    """Schema errors of an already-loaded manifest; empty if it is valid."""
     try:
-        jsonschema.validate(manifest, schemas["manifest"])
+        jsonschema.validate(manifest, load_schema("manifest"))
     except jsonschema.ValidationError as exc:
         return [f"manifest.json: {exc.message}"]
+    return []
+
+
+def validate_suite(root: Path) -> list[str]:
+    schemas = {name: load_schema(name) for name in SCHEMAS}
+    manifest = load_json(root / "manifest.json")
+    errors = manifest_errors(manifest)
+    if errors:
+        return errors
 
     for fixture in manifest["fixtures"]:
         fixture_dir = root / fixture["path"]

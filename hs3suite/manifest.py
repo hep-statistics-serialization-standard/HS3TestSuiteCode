@@ -15,10 +15,11 @@ def load_json(path: Path) -> Any:
 
 
 def write_json(path: Path, payload: Any) -> None:
+    # Serialised before the file is opened: NaN and infinity are not JSON and compare
+    # equal to nothing, so they are refused, and a refusal must not truncate the target.
+    text = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+    path.write_text(text + "\n", encoding="utf-8")
 
 
 def raw_sha256(path: Path) -> str:
