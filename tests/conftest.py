@@ -244,6 +244,7 @@ class FakeBackend:
         self.loads: list[Path] = []
         self.results: dict[str, list[float]] = {}
         self.fail_on: dict[str, Exception] = {}
+        self.imported = {"pdfs": ["gauss"], "functions": ["double_mu"], "data": ["gaussData"]}
 
     def _record(self, method: str, check: dict[str, Any]) -> list[float]:
         self.calls.append((method, check.get("id")))
@@ -258,12 +259,10 @@ class FakeBackend:
         return object()
 
     def structure(self, workspace: object) -> dict[str, list[str]]:
-        return {"pdfs": ["gauss"], "functions": ["double_mu"], "data": ["gaussData"]}
-
-    def run_structure_check(self, workspace: object, check: dict[str, Any]) -> None:
-        self.calls.append(("run_structure_check", check.get("id")))
-        if "run_structure_check" in self.fail_on:
-            raise self.fail_on["run_structure_check"]
+        self.calls.append(("structure", None))
+        if "structure" in self.fail_on:
+            raise self.fail_on["structure"]
+        return self.imported
 
     def run_twice_delta_nll_scan(
         self, workspace: object, check: dict[str, Any], hs3_path: Path

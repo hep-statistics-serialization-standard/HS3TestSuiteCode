@@ -29,9 +29,6 @@ class HS3TestSuiteBackend:
     def structure(self, workspace):
         return {"pdfs": [], "functions": [], "data": []}
 
-    def run_structure_check(self, workspace, check):
-        return None
-
     def _scan(self, check):
         return [float(sum(point)) for point in check["scan_points"]]
 

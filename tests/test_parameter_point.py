@@ -35,8 +35,8 @@ class FakeBackend:
         self.imports += 1
         return {"point": None, "import": self.imports}
 
-    def run_structure_check(self, workspace: dict, check: dict) -> None:
-        pass
+    def structure(self, workspace: dict) -> dict[str, list[str]]:
+        return {"pdfs": ["model"], "functions": [], "data": ["obs"]}
 
     def apply_parameter_point(self, workspace: dict, name: str, hs3_path: Path) -> None:
         if name not in ("default_values", "other"):
