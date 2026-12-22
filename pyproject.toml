@@ -11,6 +11,8 @@ dependencies = ["jsonschema>=4"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+# tools/fetch_hepdata.py: HEPData refuses scripted clients other than its own.
+hepdata = ["hepdata-cli"]
 
 [project.scripts]
 hs3suite = "hs3suite.cli:main"

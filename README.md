@@ -45,6 +45,19 @@ its plugin and, for RooFit, ROOT itself, so `docker run -e PYTHONPATH=...` would
 hide both. The runner's one dependency, `jsonschema`, has to be importable in
 the image too.
 
+A fixtures repository whose documents are published on HEPData
+(`HS3HEPDataFixtures`) does not contain them. Download them first; a selection
+runs without the rest of the suite on disk:
+
+```bash
+pip install -e '.[hepdata]'
+python tools/fetch_hepdata.py fetch --root ../HS3HEPDataFixtures --select ins2616326
+python -m hs3suite run --root ../HS3HEPDataFixtures --test-id ins2616326_r3620702_ratio_likelihood
+```
+
+`python tools/fetch_hepdata.py scrape --root ...` adds HS3 documents that are new
+on HEPData.
+
 Validate the runner itself — no fixtures, no plugin, no ROOT required:
 
 ```bash
