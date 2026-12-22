@@ -84,9 +84,11 @@ def run_suite(
     if results:
         return results
 
-    for error in validate_suite(root):
+    # Only what is run is validated: a selection must not need the rest of the suite on disk.
+    chosen = [f for f in manifest["fixtures"] if not selected or f["test_id"] in selected]
+    for error in validate_suite(root, selected):
         results.append(CheckResult("<suite>", "schema_validation", "failed", error))
-    for error in verify_hashes(root, manifest):
+    for error in verify_hashes(root, {"fixtures": chosen}):
         results.append(CheckResult("<suite>", "hash_validation", "failed", error))
     known = {fixture["test_id"] for fixture in manifest["fixtures"]}
     for test_id in sorted((selected or set()) - known):

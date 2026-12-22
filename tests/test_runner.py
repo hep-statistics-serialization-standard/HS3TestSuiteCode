@@ -412,3 +412,10 @@ def test_test_id_is_repeatable(suite_factory, install_plugin, capsys) -> None:
     assert "first::static_integrity" in output
     assert "third::static_integrity" in output
     assert "second" not in output
+
+
+def test_a_selection_does_not_need_the_unselected_fixtures_on_disk(suite_factory, fake_backend) -> None:
+    suite = suite_factory(test_ids=("first", "second"))
+    (suite.fixture_dir("first") / "hs3.json").unlink()
+    assert {r.status for r in run_suite(suite.root, backend=fake_backend, selected={"second"})} == {"passed"}
+    assert [r.check_id for r in run_suite(suite.root, backend=fake_backend)] == ["schema_validation", "hash_validation"]
