@@ -121,7 +121,9 @@ def test_scan_specs_require_parameters() -> None:
 
 
 def test_nll_scan_target_switches_on_likelihood_versus_pdf_and_data() -> None:
-    pdf_data = NLLScanSpec.one_dim("gauss", "gaussData", "mu", (0.0, 1.0))
+    pdf_data = NLLScanSpec(
+        parameters=("mu",), points=((0.0,), (1.0,)), pdf="gauss", data="gaussData"
+    )
     assert pdf_data.target() == {"pdf": "gauss", "data": "gaussData"}
     assert NLLScanSpec(parameters=("mu",), points=((0.0,),), likelihood="L").target() == {
         "likelihood": "L"
@@ -140,30 +142,25 @@ def test_pdf_and_function_scans_use_a_tighter_atol_than_nll_scans() -> None:
     assert FunctionScanSpec.tolerance()["atol"] < NLLScanSpec.tolerance()["atol"]
 
 
+ONE_POINT = {"parameters": ("x",), "points": ((1.0,),)}
+
+
 def test_fixture_spec_rejects_check_id_collision_across_kinds() -> None:
     """Check ids must be unique across the whole expected.json, not just within one kind."""
     with pytest.raises(ValueError, match="duplicate check ids"):
         FixtureSpec(
             test_id="dupe",
-            title="t",
-            source="s",
-            description="d",
-            nll_scans=(NLLScanSpec.one_dim("p", "d", "x", (1.0,), id="shared"),),
-            reference_backend="roofit",
-            pdf_scans=(PdfScanSpec.one_dim("p", ("x",), "x", (1.0,), id="shared"),),
+            nll_scans=(NLLScanSpec(pdf="p", data="d", id="shared", **ONE_POINT),),
+            pdf_scans=(PdfScanSpec(pdf="p", observables=("x",), id="shared", **ONE_POINT),),
         )
 
 
 def test_all_scans_reports_every_check_producing_spec_in_emission_order() -> None:
     spec = FixtureSpec(
         test_id="multi",
-        title="t",
-        source="s",
-        description="d",
-        nll_scans=(NLLScanSpec.one_dim("p", "d", "x", (1.0,)),),
-        reference_backend="roofit",
-        pdf_scans=(PdfScanSpec.one_dim("p", ("x",), "x", (1.0,)),),
-        function_scans=(FunctionScanSpec.one_dim("f", "x", (1.0,)),),
+        nll_scans=(NLLScanSpec(pdf="p", data="d", **ONE_POINT),),
+        pdf_scans=(PdfScanSpec(pdf="p", observables=("x",), **ONE_POINT),),
+        function_scans=(FunctionScanSpec(function="f", **ONE_POINT),),
     )
     assert [scan.id for scan in spec.all_scans()] == [
         "twice_delta_nll_scan",

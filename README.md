@@ -311,7 +311,7 @@ The runner does the following:
 5. For each selected fixture, load `expected.json`.
 6. Execute each check according to its `kind`, loading the workspace once per
    fixture rather than once per check.
-7. Report `PASSED`, `FAILED`, `XFAIL`, or `SKIPPED`.
+7. Report `PASSED`, `FAILED`, or `XFAIL`.
 
 Validation and hash failures abort the run before any check executes, because a
 fixture whose model no longer matches its frozen hash cannot be meaningfully

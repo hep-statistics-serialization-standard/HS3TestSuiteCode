@@ -170,10 +170,12 @@ def test_generator_writes_parameter_point_and_its_reference_point(tmp_path: Path
     fixture_dir = tmp_path / "fixtures" / "synthetic"
     metadata = json.loads((fixture_dir / "metadata.json").read_text())
     scans = generator._specs(metadata, "nll_scans", NLLScanSpec) + (
-        NLLScanSpec.one_dim("model", "obs", "a", (1.0,), id="from_default"),
+        NLLScanSpec(
+            parameters=("a",), points=((1.0,),), pdf="model", data="obs", id="from_default"
+        ),
     )
     assert scans[0].parameter_point == "other"
-    spec = FixtureSpec("synthetic", "synthetic", "none", "synthetic", scans, "fake")
+    spec = FixtureSpec("synthetic", nll_scans=scans)
     backend = FakeBackend()
     expected = generator.build_expected(spec, HS3, backend, fixture_dir)
     by_id = {check["id"]: check for check in expected["checks"]}
